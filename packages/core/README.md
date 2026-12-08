@@ -67,6 +67,7 @@ Adapters for the Vercel AI SDK (`createVercelAITools`), LangChain (`createLangch
 ## Source, changes and licence
 
 - Source of this fork: <https://github.com/nissan/solana-agent-kit>, branch `redditech-release`, directory `packages/core`.
+- Report problems with this fork at <https://github.com/nissan/solana-agent-kit/issues>, not to SendAI.
 - Original work: Solana Agent Kit, Copyright 2024 SendAI, Apache License 2.0.
 - This fork is distributed under the same Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Source files changed by this fork carry a notice at the top saying so.
 - "Solana Agent Kit" and "SendAI" are used here only to describe where the code comes from.

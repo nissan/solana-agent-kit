@@ -40,6 +40,9 @@
     "directory": "packages/core"
   },
   "homepage": "https://github.com/nissan/solana-agent-kit/tree/redditech-release/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/nissan/solana-agent-kit/issues"
+  },
   "engines": {
     "node": ">=22.0.0",
     "pnpm": ">=8.0.0"
