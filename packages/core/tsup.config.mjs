@@ -7,6 +7,16 @@ const banner = `/*
  * Changed by Redditech in 2026: ported from @solana/web3.js to @solana/kit.
  */`;
 
+// The root entry needs only @solana/kit, ai and zod. Each adapter for another
+// agent framework, and the Open Wallet Standard loader, is its own entry, so
+// its SDK is installed only by a project that imports it.
 export default defineConfig({
+  entry: {
+    index: "src/index.ts",
+    langchain: "src/langchain/index.ts",
+    openai: "src/openai/index.ts",
+    claude: "src/claude/index.ts",
+    ows: "src/utils/owsWallet.ts",
+  },
   banner: { js: banner },
 });

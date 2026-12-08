@@ -19,6 +19,7 @@ Based on `solana-agent-kit` 2.0.10 (upstream commit `1254fe55`).
 | Agent | `agent.connection` | `agent.rpc` and `agent.rpcUrl` |
 | Action schemas | Zod 3 | Zod 4 |
 | Vercel AI adapter | AI SDK 4 | AI SDK 7, tools keyed by action name |
+| LangChain, OpenAI Agents, Claude Agent SDK adapters; Open Wallet Standard loader | exported from the root; their SDKs always installed | separate entry points; their SDKs are optional peer dependencies |
 | Plugins | separate packages on `@solana/web3.js` | not ported, not included |
 | Tests | none in core | offline suite (`pnpm test`) |
 
@@ -62,7 +63,18 @@ console.log(await executeAction(agent.actions[0], agent, {}));
 
 You can supply your own wallet by implementing `BaseWallet`: `address`, `signTransaction`, `signAllTransactions`, `sendTransaction`, `signAndSendTransaction` and `signMessage`. `signTransaction` receives a compiled kit `Transaction` (message bytes plus signature slots), so a wallet can inspect exactly the bytes it is asked to sign before signing them.
 
-Adapters for the Vercel AI SDK (`createVercelAITools`), LangChain (`createLangchainTools`), OpenAI Agents (`createOpenAITools`) and the Claude Agent SDK (`createClaudeTools`) are exported as in the official package.
+## Adapters for other agent frameworks
+
+`createVercelAITools` (Vercel AI SDK) is exported from the package root. The other adapters, and the Open Wallet Standard loader, are separate entry points, and the SDK each one needs is an optional peer dependency. Install only what you import:
+
+| Import | From | Also install |
+|---|---|---|
+| `createLangchainTools` | `@redditech/solana-agent-kit-core/langchain` | `@langchain/core` |
+| `createOpenAITools` | `@redditech/solana-agent-kit-core/openai` | `@openai/agents` |
+| `createClaudeTools` | `@redditech/solana-agent-kit-core/claude` | `@anthropic-ai/claude-agent-sdk` |
+| `owsWallet` | `@redditech/solana-agent-kit-core/ows` | `@open-wallet-standard/core` |
+
+In the official package all of these come from the root and all four SDKs are installed with it. Two of them ship large native binaries (about 290 MB together on Linux x64), which a project that uses none of them does not need.
 
 ## Source, changes and licence
 

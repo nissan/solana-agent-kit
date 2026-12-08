@@ -59,3 +59,18 @@ const myTool = createVercelAITools(agent, actions)["0"];
 // After
 const myTool = createVercelAITools(agent, actions)[actions[0].name];
 ```
+
+## Adapters are separate entry points (0.2.0)
+
+The root of the package exports the agent, the wallet types, the transaction helpers and the Vercel AI SDK adapter. The other adapters moved, and the SDK each needs is an optional peer dependency that you install yourself:
+
+```ts
+// Before
+import { createLangchainTools, createOpenAITools, createClaudeTools, owsWallet } from "solana-agent-kit";
+
+// After
+import { createLangchainTools } from "@redditech/solana-agent-kit-core/langchain"; // npm install @langchain/core
+import { createOpenAITools } from "@redditech/solana-agent-kit-core/openai"; // npm install @openai/agents
+import { createClaudeTools } from "@redditech/solana-agent-kit-core/claude"; // npm install @anthropic-ai/claude-agent-sdk
+import { owsWallet } from "@redditech/solana-agent-kit-core/ows"; // npm install @open-wallet-standard/core
+```

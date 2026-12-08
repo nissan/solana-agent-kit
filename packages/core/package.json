@@ -1,6 +1,6 @@
 {
   "name": "@redditech/solana-agent-kit-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
@@ -26,12 +26,52 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./langchain": {
+      "import": {
+        "types": "./dist/langchain.d.ts",
+        "default": "./dist/langchain.js"
+      },
+      "require": {
+        "types": "./dist/langchain.d.cts",
+        "default": "./dist/langchain.cjs"
+      }
+    },
+    "./openai": {
+      "import": {
+        "types": "./dist/openai.d.ts",
+        "default": "./dist/openai.js"
+      },
+      "require": {
+        "types": "./dist/openai.d.cts",
+        "default": "./dist/openai.cjs"
+      }
+    },
+    "./claude": {
+      "import": {
+        "types": "./dist/claude.d.ts",
+        "default": "./dist/claude.js"
+      },
+      "require": {
+        "types": "./dist/claude.d.cts",
+        "default": "./dist/claude.cjs"
+      }
+    },
+    "./ows": {
+      "import": {
+        "types": "./dist/ows.d.ts",
+        "default": "./dist/ows.js"
+      },
+      "require": {
+        "types": "./dist/ows.d.cts",
+        "default": "./dist/ows.cjs"
+      }
     }
   },
   "description": "Unofficial fork of the Solana Agent Kit core (by SendAI), ported to @solana/kit. No @solana/web3.js dependency. Plugins not included.",
   "scripts": {
     "clean": "rm -rf dist .turbo node_modules",
-    "build": "tsup src/index.ts --dts --clean --format cjs,esm --out-dir dist",
+    "build": "tsup --dts --clean --format cjs,esm --out-dir dist",
     "test": "vitest run"
   },
   "repository": {
@@ -54,6 +94,10 @@
   ],
   "license": "Apache-2.0",
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.7",
+    "@langchain/core": "^1.0.0",
+    "@open-wallet-standard/core": "^1.3.2",
+    "@openai/agents": "^0.3.0",
     "@types/node": "^22.10.2",
     "@typescript-eslint/eslint-plugin": "^8.18.2",
     "@typescript-eslint/parser": "^8.18.2",
@@ -70,14 +114,30 @@
   },
   "packageManager": "pnpm@9.15.3",
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.2.7",
-    "@langchain/core": "^1.0.0",
-    "@open-wallet-standard/core": "^1.3.2",
-    "@openai/agents": "^0.3.0",
     "@solana/kit": "^8.6.0",
     "@solana-program/compute-budget": "^0.20.0",
     "ai": "^7.0.0",
     "bs58": "^6.0.0",
     "zod": "^4.0.0"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.2.7",
+    "@langchain/core": "^1.0.0",
+    "@open-wallet-standard/core": "^1.3.2",
+    "@openai/agents": "^0.3.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    },
+    "@langchain/core": {
+      "optional": true
+    },
+    "@open-wallet-standard/core": {
+      "optional": true
+    },
+    "@openai/agents": {
+      "optional": true
+    }
   }
 }

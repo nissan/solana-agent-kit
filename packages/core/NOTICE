@@ -14,6 +14,9 @@ Changes made by Redditech in 2026:
   rpc-websockets are no longer dependencies.
 - Action schemas use Zod 4; the Vercel adapter uses AI SDK 7; the LangChain
   and OpenAI Agents adapters use their current major versions.
+- The LangChain, OpenAI Agents and Claude Agent SDK adapters and the Open
+  Wallet Standard loader are separate entry points of the package, and their
+  SDKs are optional peer dependencies (from version 0.2.0).
 - An offline test suite was added.
 - The plugin packages of the Solana Agent Kit are not part of this package and
   have not been ported.
