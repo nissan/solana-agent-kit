@@ -1,0 +1,23 @@
+@redditech/solana-agent-kit-core
+
+This package is a modified version of the core package of the Solana Agent Kit
+(https://github.com/sendaifun/solana-agent-kit, directory packages/core,
+commit 1254fe55), Copyright 2024 SendAI, licensed under the Apache License,
+Version 2.0. A copy of that licence is in the LICENSE file.
+
+It is not published, reviewed or endorsed by SendAI. "Solana Agent Kit" and
+"SendAI" are named here only to say where the code comes from.
+
+Changes made by Redditech in 2026:
+- Wallets, RPC access and transactions use @solana/kit instead of
+  @solana/web3.js; @solana/web3.js, @solana/spl-token, tweetnacl and
+  rpc-websockets are no longer dependencies.
+- Action schemas use Zod 4; the Vercel adapter uses AI SDK 7; the LangChain
+  and OpenAI Agents adapters use their current major versions.
+- An offline test suite was added.
+- The plugin packages of the Solana Agent Kit are not part of this package and
+  have not been ported.
+
+The source files that were changed carry a notice at the top. The full list of
+changes, with before and after code, is in MIGRATING-TO-KIT.md. The source is
+at https://github.com/nissan/solana-agent-kit (branch redditech-release).

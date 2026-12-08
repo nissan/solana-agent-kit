@@ -1,3 +1,9 @@
+/*
+ * Modified from the Solana Agent Kit core by SendAI
+ * (https://github.com/sendaifun/solana-agent-kit, Apache License 2.0).
+ * Changed by Redditech in 2026: ported from @solana/web3.js to @solana/kit,
+ * AI SDK 7 and Zod 4. See MIGRATING-TO-KIT.md for what changed.
+ */
 import { ZodError } from "zod";
 import type { SolanaAgentKit } from "../agent";
 import type { Action } from "../types";
