@@ -1,74 +1,66 @@
 import {
-  type Keypair,
-  type Signer,
-  Transaction,
-  type TransactionInstruction,
-  TransactionMessage,
-  VersionedTransaction,
-} from "@solana/web3.js";
-import { ComputeBudgetProgram } from "@solana/web3.js";
+  getSetComputeUnitLimitInstruction,
+  getSetComputeUnitPriceInstruction,
+} from "@solana-program/compute-budget";
+import {
+  type Instruction,
+  type KeyPairSigner,
+  type Transaction,
+  appendTransactionMessageInstructions,
+  compileTransaction,
+  createTransactionMessage,
+  getBase64EncodedWireTransaction,
+  partiallySignTransaction,
+  pipe,
+  setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
 import bs58 from "bs58";
 import type { SolanaAgentKit } from "../agent";
-import type { PriorityFeeResponse } from "../types/index";
 
-export const feeTiers = {
-  min: 0.01,
-  mid: 0.5,
-  max: 0.95,
-};
+export const feeTiers = { min: 0.01, mid: 0.5, max: 0.95 };
 
-/**
- * Get priority fees for the current block
- * @param connection - Solana RPC connection
- * @returns Priority fees statistics and instructions for different fee levels
- */
+async function compile(
+  agent: SolanaAgentKit,
+  instructions: Instruction[],
+): Promise<Transaction> {
+  const { value } = await agent.rpc.getLatestBlockhash().send();
+  return pipe(
+    createTransactionMessage({ version: 0 }),
+    (message) => setTransactionMessageFeePayer(agent.wallet.address, message),
+    (message) => setTransactionMessageLifetimeUsingBlockhash(value, message),
+    (message) => appendTransactionMessageInstructions(instructions, message),
+    (message) => compileTransaction(message),
+  );
+}
+
+/** Estimate a safe compute limit and priority fee for the given instructions. */
 export async function getComputeBudgetInstructions(
   agent: SolanaAgentKit,
-  instructions: TransactionInstruction[],
+  instructions: Instruction[],
   feeTier: keyof typeof feeTiers,
-): Promise<{
-  computeBudgetLimitInstruction: TransactionInstruction;
-  computeBudgetPriorityFeeInstructions: TransactionInstruction;
-}> {
-  const { blockhash, lastValidBlockHeight } =
-    await agent.connection.getLatestBlockhash();
-  const messageV0 = new TransactionMessage({
-    payerKey: agent.wallet.publicKey,
-    recentBlockhash: blockhash,
-    instructions: instructions,
-  }).compileToV0Message();
-  const transaction = new VersionedTransaction(messageV0);
-  const simulatedTx = await agent.connection.simulateTransaction(transaction);
-  const estimatedComputeUnits = simulatedTx.value.unitsConsumed;
-  const safeComputeUnits = Math.ceil(
-    estimatedComputeUnits
-      ? Math.max(estimatedComputeUnits + 100000, estimatedComputeUnits * 1.2)
-      : 200000,
-  );
-  const computeBudgetLimitInstruction =
-    ComputeBudgetProgram.setComputeUnitLimit({
-      units: safeComputeUnits,
-    });
-
-  let priorityFee: number;
-
-  if (agent.config?.HELIUS_API_KEY) {
-    // Create and set up a legacy transaction for Helius fee estimation
-    const legacyTransaction = new Transaction();
-    legacyTransaction.recentBlockhash = blockhash;
-    legacyTransaction.lastValidBlockHeight = lastValidBlockHeight;
-    legacyTransaction.feePayer = agent.wallet.publicKey;
-
-    // Add the compute budget instruction and original instructions
-    legacyTransaction.add(computeBudgetLimitInstruction, ...instructions);
-
-    // Sign the transaction
-    const signedTransaction =
-      await agent.wallet.signTransaction(legacyTransaction);
-
-    // Use Helius API for priority fee calculation
+) {
+  const transaction = await compile(agent, instructions);
+  const simulated = await agent.rpc
+    .simulateTransaction(getBase64EncodedWireTransaction(transaction), {
+      encoding: "base64",
+      sigVerify: false,
+    })
+    .send();
+  const units = Number(simulated.value.unitsConsumed ?? 0);
+  const computeBudgetLimitInstruction = getSetComputeUnitLimitInstruction({
+    units: units ? Math.ceil(Math.max(units + 100000, units * 1.2)) : 200000,
+  });
+  let priorityFee: bigint;
+  if (agent.config.HELIUS_API_KEY) {
+    const withLimit = await compile(agent, [
+      computeBudgetLimitInstruction,
+      ...instructions,
+    ]);
+    const signed = await agent.wallet.signTransaction(withLimit);
+    const wire = getBase64EncodedWireTransaction(signed);
     const response = await fetch(
-      `https://mainnet.helius-rpc.com/?api-key=${agent.config?.HELIUS_API_KEY}`,
+      `https://mainnet.helius-rpc.com/?api-key=${agent.config.HELIUS_API_KEY}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -78,9 +70,7 @@ export async function getComputeBudgetInstructions(
           method: "getPriorityFeeEstimate",
           params: [
             {
-              transaction: bs58.encode(
-                signedTransaction.serialize() as Uint8Array,
-              ),
+              transaction: bs58.encode(Buffer.from(wire, "base64")),
               options: {
                 priorityLevel:
                   feeTier === "min"
@@ -91,95 +81,94 @@ export async function getComputeBudgetInstructions(
               },
             },
           ],
-        } as PriorityFeeResponse),
+        }),
       },
     );
-
     const data = await response.json();
     if (data.error) {
       throw new Error("Error fetching priority fee from Helius API");
     }
-    priorityFee = data.result.priorityFeeEstimate;
+    priorityFee = BigInt(Math.ceil(data.result.priorityFeeEstimate));
   } else {
-    // Use default implementation for priority fee calculation
-    priorityFee = await agent.connection
-      .getRecentPrioritizationFees()
-      .then(
-        (fees) =>
-          fees.sort((a, b) => a.prioritizationFee - b.prioritizationFee)[
-            Math.floor(fees.length * feeTiers[feeTier])
-          ].prioritizationFee,
-      );
+    const fees = [
+      ...(await agent.rpc.getRecentPrioritizationFees().send()),
+    ].sort((a, b) =>
+      a.prioritizationFee < b.prioritizationFee
+        ? -1
+        : a.prioritizationFee > b.prioritizationFee
+          ? 1
+          : 0,
+    );
+    priorityFee =
+      fees[Math.floor(fees.length * feeTiers[feeTier])]?.prioritizationFee ??
+      0n;
   }
-
-  const computeBudgetPriorityFeeInstructions =
-    ComputeBudgetProgram.setComputeUnitPrice({
-      microLamports: priorityFee,
-    });
-
   return {
     computeBudgetLimitInstruction,
-    computeBudgetPriorityFeeInstructions,
+    computeBudgetPriorityFeeInstructions: getSetComputeUnitPriceInstruction({
+      microLamports: priorityFee,
+    }),
   };
 }
 
-/**
- * Send a transaction with priority fees
- * @param agent - SolanaAgentKit instance
- * @param tx - Transaction to send
- * @returns Transaction ID
- */
-export async function sendTx(
+/** Compile a versioned transaction, adding compute-budget instructions and extra signatures. */
+export async function buildTransaction(
   agent: SolanaAgentKit,
-  instructions: TransactionInstruction[],
-  otherKeypairs?: Keypair[],
-  feeTier?: keyof typeof feeTiers,
-) {
-  const ixComputeBudget = await getComputeBudgetInstructions(
+  instructions: Instruction[],
+  otherKeypairs: KeyPairSigner[] = [],
+  feeTier: keyof typeof feeTiers = "mid",
+): Promise<Transaction> {
+  const budget = await getComputeBudgetInstructions(
     agent,
     instructions,
-    feeTier ?? "mid",
+    feeTier,
   );
-  const allInstructions = [
-    ixComputeBudget.computeBudgetLimitInstruction,
-    ixComputeBudget.computeBudgetPriorityFeeInstructions,
+  const transaction = await compile(agent, [
+    budget.computeBudgetLimitInstruction,
+    budget.computeBudgetPriorityFeeInstructions,
     ...instructions,
-  ];
-  const { blockhash } = await agent.connection.getLatestBlockhash();
-  const messageV0 = new TransactionMessage({
-    payerKey: agent.wallet.publicKey,
-    recentBlockhash: blockhash,
-    instructions: allInstructions,
-  }).compileToV0Message();
-  const transaction = new VersionedTransaction(messageV0);
-  transaction.sign([...(otherKeypairs ?? [])] as Signer[]);
-  const signedTransaction = await agent.wallet.signTransaction(transaction);
+  ]);
+  return otherKeypairs.length
+    ? partiallySignTransaction(
+        otherKeypairs.map((signer) => signer.keyPair),
+        transaction,
+      )
+    : transaction;
+}
 
-  const timeoutMs = 90000;
-  const startTime = Date.now();
-  while (Date.now() - startTime < timeoutMs) {
+/** Send and confirm a transaction, resending the same signed bytes until it lands or times out. */
+export async function sendTx(
+  agent: SolanaAgentKit,
+  instructions: Instruction[],
+  otherKeypairs?: KeyPairSigner[],
+  feeTier?: keyof typeof feeTiers,
+): Promise<string> {
+  const transaction = await agent.wallet.signTransaction(
+    await buildTransaction(agent, instructions, otherKeypairs, feeTier),
+  );
+  const wire = getBase64EncodedWireTransaction(transaction);
+  const deadline = Date.now() + 90000;
+  while (Date.now() < deadline) {
     const transactionStartTime = Date.now();
-
-    const signature = await agent.connection.sendTransaction(
-      signedTransaction as VersionedTransaction,
-      {
-        maxRetries: 0,
+    const signature = await agent.rpc
+      .sendTransaction(wire, {
+        encoding: "base64",
+        maxRetries: 0n,
         skipPreflight: false,
-      },
-    );
-
-    const statuses = await agent.connection.getSignatureStatuses([signature]);
-    if (statuses.value[0]) {
-      if (!statuses.value[0].err) {
-        return signature;
+      })
+      .send();
+    const statuses = await agent.rpc.getSignatureStatuses([signature]).send();
+    const status = statuses.value[0];
+    if (status) {
+      if (status.err) {
+        throw new Error(`Transaction failed: ${status.err.toString()}`);
       }
-      throw new Error(
-        `Transaction failed: ${statuses.value[0].err.toString()}`,
-      );
+      return signature;
     }
-
-    const elapsedTime = Date.now() - transactionStartTime;
-    const remainingTime = Math.max(0, 1000 - elapsedTime);
+    const remainingTime = Math.max(
+      0,
+      1000 - (Date.now() - transactionStartTime),
+    );
     if (remainingTime > 0) {
       await new Promise((resolve) => setTimeout(resolve, remainingTime));
     }

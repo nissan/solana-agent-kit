@@ -1,5 +1,9 @@
 # solana-agent-kit
 
+## Unreleased
+
+- Port core wallets, RPC and transactions to `@solana/kit`; migrate actions to Zod 4 and the Vercel adapter to AI SDK 7. Existing plugins need a separate port. See [MIGRATING-TO-KIT.md](MIGRATING-TO-KIT.md).
+
 ## 2.0.0-beta.3
 
 ### Major Changes

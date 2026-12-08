@@ -1,5 +1,6 @@
 import { ZodObject, ZodRawShape, ZodType } from "zod";
 
+/** Require an object schema for adapters that accept object-shaped input. */
 export function transformToZodObject<T extends ZodRawShape>(
   schema: ZodType<any>,
 ): ZodObject<T> {

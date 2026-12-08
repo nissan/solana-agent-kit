@@ -1,110 +1,82 @@
 import {
-  type ConfirmOptions,
-  Connection,
-  type Keypair,
-  type PublicKey,
-  SendOptions,
+  type Address,
+  type KeyPairSigner,
   type Transaction,
-  TransactionSignature,
-  VersionedTransaction,
-} from "@solana/web3.js";
-import nacl from "tweetnacl";
-import type { BaseWallet } from "../types/wallet";
+  createKeyPairSignerFromBytes,
+  createSolanaRpc,
+  getBase64EncodedWireTransaction,
+  partiallySignTransaction,
+  signBytes,
+} from "@solana/kit";
+import bs58 from "bs58";
+import type { BaseWallet, SendOptions } from "../types/wallet";
 
-/**
- * Check if a transaction object is a VersionedTransaction or not
- *
- * @param tx
- * @returns bool
- */
-export const isVersionedTransaction = (
-  tx: Transaction | VersionedTransaction,
-): tx is VersionedTransaction => {
-  return "version" in tx;
-};
-
-/**
- * A wallet implementation using a Keypair for signing transactions
- */
+/** Wallet implementation backed by a Kit key-pair signer. */
 export class KeypairWallet implements BaseWallet {
-  publicKey: PublicKey;
-  private payer: Keypair;
-  rpcUrl: string;
-
-  /**
-   * Constructs a KeypairWallet with a given Keypair
-   * @param keypair - The Keypair to use for signing transactions
-   */
-  constructor(keypair: Keypair, rpcUrl: string) {
-    this.publicKey = keypair.publicKey;
-    this.payer = keypair;
-    this.rpcUrl = rpcUrl;
+  /** The signer's Solana address. */
+  readonly address: Address;
+  /** Construct a wallet for a signer and RPC endpoint. */
+  constructor(
+    private readonly payer: KeyPairSigner,
+    readonly rpcUrl: string,
+  ) {
+    this.address = payer.address;
   }
 
-  defaultOptions: ConfirmOptions = {
-    preflightCommitment: "processed",
-    commitment: "processed",
-  };
-
-  async signTransaction<T extends Transaction | VersionedTransaction>(
-    transaction: T,
-  ): Promise<T> {
-    if (isVersionedTransaction(transaction)) {
-      transaction.sign([this.payer]);
-    } else {
-      transaction.partialSign(this.payer);
-    }
-
-    return transaction;
+  /** Import a wallet from 64 secret-key bytes. */
+  static async fromBytes(
+    bytes: Uint8Array,
+    rpcUrl: string,
+  ): Promise<KeypairWallet> {
+    return new KeypairWallet(await createKeyPairSignerFromBytes(bytes), rpcUrl);
   }
 
-  async signAllTransactions<T extends Transaction | VersionedTransaction>(
-    txs: T[],
-  ): Promise<T[]> {
-    return txs.map((t) => {
-      if (isVersionedTransaction(t)) {
-        t.sign([this.payer]);
-      } else {
-        t.partialSign(this.payer);
-      }
-      return t;
-    });
+  /** Import a wallet from a base58-encoded 64-byte secret key. */
+  static async fromBase58(
+    secretKey: string,
+    rpcUrl: string,
+  ): Promise<KeypairWallet> {
+    return KeypairWallet.fromBytes(bs58.decode(secretKey), rpcUrl);
   }
 
-  async sendTransaction<T extends Transaction | VersionedTransaction>(
-    transaction: T,
-  ): Promise<string> {
-    const connection = new Connection(this.rpcUrl);
-
-    if (transaction instanceof VersionedTransaction) {
-      transaction.sign([this.payer]);
-    } else {
-      transaction.partialSign(this.payer);
-    }
-
-    return await connection.sendRawTransaction(transaction.serialize());
+  /** Return a signed copy of the compiled transaction. */
+  async signTransaction(transaction: Transaction): Promise<Transaction> {
+    return partiallySignTransaction([this.payer.keyPair], transaction);
   }
 
-  async signMessage(message: Uint8Array): Promise<Uint8Array> {
-    const signature = nacl.sign.detached(message, this.payer.secretKey);
-    return signature;
-  }
-
-  async signAndSendTransaction<T extends Transaction | VersionedTransaction>(
-    transaction: T,
-    options?: SendOptions,
-  ): Promise<{ signature: TransactionSignature }> {
-    const connection = new Connection(this.rpcUrl);
-    if (transaction instanceof VersionedTransaction) {
-      transaction.sign([this.payer]);
-    } else {
-      transaction.partialSign(this.payer);
-    }
-
-    const signature = await connection.sendRawTransaction(
-      transaction.serialize(),
-      options,
+  /** Return signed copies of the compiled transactions. */
+  async signAllTransactions(
+    transactions: Transaction[],
+  ): Promise<Transaction[]> {
+    return Promise.all(
+      transactions.map((transaction) => this.signTransaction(transaction)),
     );
+  }
+
+  /** Sign message bytes with the wallet's private key. */
+  async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    return new Uint8Array(
+      await signBytes(this.payer.keyPair.privateKey, message),
+    );
+  }
+
+  /** Sign and send a transaction, returning its signature. */
+  async sendTransaction(transaction: Transaction): Promise<string> {
+    return (await this.signAndSendTransaction(transaction)).signature;
+  }
+
+  /** Sign and send a transaction using optional RPC send options. */
+  async signAndSendTransaction(
+    transaction: Transaction,
+    options?: SendOptions,
+  ): Promise<{ signature: string }> {
+    const signed = await this.signTransaction(transaction);
+    const signature = await createSolanaRpc(this.rpcUrl)
+      .sendTransaction(getBase64EncodedWireTransaction(signed), {
+        ...options,
+        encoding: "base64",
+      })
+      .send();
     return { signature };
   }
 }

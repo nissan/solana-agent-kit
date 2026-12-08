@@ -1,3 +1,4 @@
+import { ZodError } from "zod";
 import type { SolanaAgentKit } from "../agent";
 import type { Action } from "../types";
 
@@ -22,11 +23,11 @@ export async function executeAction(
     };
   } catch (error: any) {
     // Handle Zod validation errors specially
-    if (error.errors) {
+    if (error instanceof ZodError) {
       return {
         status: "error",
         message: "Validation error",
-        details: error.errors,
+        details: error.issues,
         code: "VALIDATION_ERROR",
       };
     }

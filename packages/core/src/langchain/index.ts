@@ -3,6 +3,7 @@ import { SolanaAgentKit } from "../agent";
 import { Action } from "../types";
 import { transformToZodObject } from "../utils/zod";
 
+/** Convert actions into LangChain tools. */
 export function createLangchainTools(
   solanaAgentKit: SolanaAgentKit,
   actions: Action[],

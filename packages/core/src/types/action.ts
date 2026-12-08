@@ -5,8 +5,11 @@ import { SolanaAgentKit } from "../agent";
  * Example of an action with input and output
  */
 export interface ActionExample {
+  /** Example action input. */
   input: Record<string, any>;
+  /** Example action output. */
   output: Record<string, any>;
+  /** Explanation of the example. */
   explanation: string;
 }
 

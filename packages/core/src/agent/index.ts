@@ -1,4 +1,4 @@
-import { Connection } from "@solana/web3.js";
+import { type Rpc, type SolanaRpcApi, createSolanaRpc } from "@solana/kit";
 import type { Action, Config, Plugin } from "../types";
 import { BaseWallet, EvmWallet } from "../types/wallet";
 
@@ -29,7 +29,7 @@ type PluginMethods<T> = T extends Plugin ? T["methods"] : Record<string, never>;
  *  signTransaction: async (tx) => {},
  *  signAllTransactions: async (txs) => {},
  *  sendTransaction: async (tx) => {},
- *  publicKey: "SomePublicKey",
+ *  address: "SomeAddress",
  * }, "<rpcUrl>", {}, {
  *  address: "SomeEVMAddress",
  *  getAddress: async () => "SomeEVMAddress",
@@ -48,22 +48,32 @@ type PluginMethods<T> = T extends Plugin ? T["methods"] : Record<string, never>;
  * agentWithPlugins.methods.transferToken("SomePublicKey", 100);
  */
 export class SolanaAgentKit<TPlugins = Record<string, never>> {
-  public connection: Connection;
+  /** Solana RPC client for the configured endpoint. */
+  public rpc: Rpc<SolanaRpcApi>;
+  /** Configured Solana RPC endpoint. */
+  public rpcUrl: string;
+  /** Agent configuration. */
   public config: Config;
+  /** Wallet used by actions. */
   public wallet: BaseWallet;
+  /** Optional EVM wallet. */
   public evmWallet?: EvmWallet;
   private plugins: Map<string, Plugin> = new Map();
 
+  /** Methods registered by plugins. */
   public methods: TPlugins = {} as TPlugins;
+  /** Actions registered by plugins. */
   public actions: Action[] = [];
 
+  /** Construct an agent for a wallet, RPC endpoint and configuration. */
   constructor(
     wallet: BaseWallet,
     rpc_url: string,
     config: Config,
     evmWallet?: EvmWallet,
   ) {
-    this.connection = new Connection(rpc_url);
+    this.rpc = createSolanaRpc(rpc_url);
+    this.rpcUrl = rpc_url;
     this.wallet = wallet;
     this.config = config;
     this.evmWallet = evmWallet;

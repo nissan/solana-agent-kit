@@ -1,99 +1,57 @@
-import {
-  type Keypair,
-  type PublicKey,
-  type SendOptions,
-  type Signer,
+import type {
+  Address,
+  Commitment,
+  Instruction,
+  KeyPairSigner,
   Transaction,
-  type TransactionInstruction,
-  TransactionMessage,
-  type TransactionSignature,
-  VersionedTransaction,
-} from "@solana/web3.js";
+} from "@solana/kit";
 import type { SolanaAgentKit } from "../agent";
-import {
-  type feeTiers,
-  getComputeBudgetInstructions,
-  sendTx,
-} from "../utils/send_tx";
+import { buildTransaction, feeTiers, sendTx } from "../utils/send_tx";
 
-/**
- * Interface representing a Solana wallet implementation
+/** RPC preflight and retry options for sending a transaction. */
+export interface SendOptions {
+  /** Skip RPC preflight simulation. */
+  skipPreflight?: boolean;
+  /** Commitment used for preflight. */
+  preflightCommitment?: Commitment;
+  /** Maximum number of RPC retries. */
+  maxRetries?: bigint;
+  /** Minimum context slot for the request. */
+  minContextSlot?: bigint;
+}
 
- * Defines the standard interface for interacting with a Solana wallet,
- * including transaction signing, message signing, and connection status.
- *
- * @interface Wallet
- */
+/** Wallet interface for signing and sending compiled Solana transactions. */
 export interface BaseWallet {
-  /**
-   * The public key of the connected wallet
-   * @type {PublicKey}
-   */
-  readonly publicKey: PublicKey;
-
-  /**
-   * Signs a single transaction
-   * @template T - Transaction type (Transaction or VersionedTransaction)
-   * @param {T} transaction - The transaction to be signed
-   * @returns {Promise<T>} Promise resolving to the signed transaction
-   */
-  signTransaction<T extends Transaction | VersionedTransaction>(
-    transaction: T,
-  ): Promise<T>;
-
-  /**
-   * Signs multiple transactions in batch
-   * @template T - Transaction type (Transaction or VersionedTransaction)
-   * @param {T[]} transactions - Array of transactions to be signed
-   * @returns {Promise<T[]>} Promise resolving to an array of signed transactions
-   */
-  signAllTransactions<T extends Transaction | VersionedTransaction>(
-    transactions: T[],
-  ): Promise<T[]>;
-
-  /**
-   * Sends a transaction on chain
-   * @template T - Transaction type (Transaction or VersionedTransaction)
-   * @param {T} transaction - The transaction to be signed and sent
-   */
-  sendTransaction?: <T extends Transaction | VersionedTransaction>(
-    transaction: T,
-  ) => Promise<string>;
-
-  /**
-   * Signs and sends a transaction to the network
-   * @template T - Transaction type (Transaction or VersionedTransaction)
-   * @param {T} transaction - The transaction to be signed and sent
-   * @param {SendOptions} [options] - Optional transaction send configuration
-   * @returns {Promise<{signature: TransactionSignature}>} Promise resolving to the transaction signature
-   */
-  signAndSendTransaction: <T extends Transaction | VersionedTransaction>(
-    transaction: T,
+  /** Wallet's Solana address. */
+  readonly address: Address;
+  /** Return a signed copy without mutating the transaction. */
+  signTransaction(transaction: Transaction): Promise<Transaction>;
+  /** Return signed copies of all transactions. */
+  signAllTransactions(transactions: Transaction[]): Promise<Transaction[]>;
+  /** Sign and send a transaction; return its base58 signature. */
+  sendTransaction(transaction: Transaction): Promise<string>;
+  /** Sign and send a transaction using optional RPC settings. */
+  signAndSendTransaction(
+    transaction: Transaction,
     options?: SendOptions,
-  ) => Promise<{ signature: TransactionSignature }>;
-
-  /**
-   * Signs a message
-   * @param message - The message to be signed
-   */
+  ): Promise<{ signature: string }>;
+  /** Sign an arbitrary message. */
   signMessage(message: Uint8Array): Promise<Uint8Array>;
 }
 
-/**
- * Minimal EVM-compatible wallet interface.
- * This is intentionally lightweight to avoid coupling to a specific EVM library.
- */
+/** Minimal EVM-compatible wallet interface. */
 export interface EvmWallet {
+  /** Wallet's EVM address. */
   readonly address: string;
-
+  /** Return the wallet's EVM address. */
   getAddress(): Promise<string>;
-
+  /** Sign a message. */
   signMessage(message: Uint8Array | string): Promise<string>;
-
+  /** Sign an EVM transaction. */
   signTransaction?: (tx: Record<string, any>) => Promise<string>;
-
+  /** Send a signed EVM transaction. */
   sendTransaction?: (rawSignedTx: string) => Promise<string>;
-
+  /** Sign EIP-712 typed data. */
   _signTypedData?: (
     domain: Record<string, any>,
     types: Record<string, any>,
@@ -101,99 +59,41 @@ export interface EvmWallet {
   ) => Promise<string>;
 }
 
+/** Sign or send instructions, a compiled transaction, or an array of transactions. */
 export async function signOrSendTX(
   agent: SolanaAgentKit,
-  instructionsOrTransaction:
-    | TransactionInstruction[]
-    | Transaction
-    | VersionedTransaction
-    | Transaction[]
-    | VersionedTransaction[],
-  otherKeypairs?: Keypair[],
+  instructionsOrTransaction: Instruction[] | Transaction | Transaction[],
+  otherKeypairs?: KeyPairSigner[],
   feeTier?: keyof typeof feeTiers,
-): Promise<
-  | string
-  | string[]
-  | Transaction
-  | VersionedTransaction
-  | Transaction[]
-  | VersionedTransaction[]
-> {
-  if (
-    Array.isArray(instructionsOrTransaction) &&
-    (instructionsOrTransaction[0] instanceof Transaction ||
-      instructionsOrTransaction[0] instanceof VersionedTransaction)
-  ) {
-    if (agent.config.signOnly) {
-      return await agent.wallet.signAllTransactions(
-        instructionsOrTransaction as Transaction[],
-      );
-    }
-
-    const txSigs: string[] = [];
-    for (const tx of instructionsOrTransaction) {
-      if (agent.wallet.signAndSendTransaction) {
-        const { signature } = await agent.wallet.signAndSendTransaction(
-          tx as Transaction,
-        );
-        txSigs.push(signature);
+): Promise<string | string[] | Transaction | Transaction[]> {
+  if (Array.isArray(instructionsOrTransaction)) {
+    if (
+      instructionsOrTransaction.length &&
+      "messageBytes" in instructionsOrTransaction[0]
+    ) {
+      const transactions = instructionsOrTransaction as Transaction[];
+      if (agent.config.signOnly) {
+        return agent.wallet.signAllTransactions(transactions);
       }
-      throw new Error(
-        "Wallet does not support signAndSendTransaction please implement it manually or use the signOnly option",
-      );
+      const signatures: string[] = [];
+      for (const transaction of transactions) {
+        signatures.push(
+          (await agent.wallet.signAndSendTransaction(transaction)).signature,
+        );
+      }
+      return signatures;
     }
-
-    return txSigs;
-  }
-
-  if (
-    instructionsOrTransaction instanceof Transaction ||
-    instructionsOrTransaction instanceof VersionedTransaction
-  ) {
+    const instructions = instructionsOrTransaction as Instruction[];
     if (agent.config.signOnly) {
-      return await agent.wallet.signTransaction(instructionsOrTransaction);
-    }
-
-    if (!agent.wallet.signAndSendTransaction) {
-      throw new Error(
-        "Wallet does not support signAndSendTransaction please implement it manually or use the signOnly option",
+      return agent.wallet.signTransaction(
+        await buildTransaction(agent, instructions, otherKeypairs, feeTier),
       );
     }
-
-    return (
-      await agent.wallet.signAndSendTransaction(instructionsOrTransaction)
-    ).signature;
+    return sendTx(agent, instructions, otherKeypairs, feeTier);
   }
-
-  const ixComputeBudget = await getComputeBudgetInstructions(
-    agent,
-    instructionsOrTransaction as TransactionInstruction[],
-    feeTier ?? "mid",
-  );
-  const allInstructions = [
-    ixComputeBudget.computeBudgetLimitInstruction,
-    ixComputeBudget.computeBudgetPriorityFeeInstructions,
-    ...instructionsOrTransaction,
-  ];
-  const { blockhash } = await agent.connection.getLatestBlockhash();
-  const messageV0 = new TransactionMessage({
-    payerKey: agent.wallet.publicKey,
-    recentBlockhash: blockhash,
-    instructions: allInstructions as TransactionInstruction[],
-  }).compileToV0Message();
-
-  const transaction = new VersionedTransaction(messageV0);
-  transaction.sign([...(otherKeypairs ?? [])] as Signer[]);
-  const signedTransaction = await agent.wallet.signTransaction(transaction);
-
   if (agent.config.signOnly) {
-    return signedTransaction;
+    return agent.wallet.signTransaction(instructionsOrTransaction);
   }
-
-  return sendTx(
-    agent,
-    instructionsOrTransaction as TransactionInstruction[],
-    otherKeypairs,
-    feeTier,
-  );
+  return (await agent.wallet.signAndSendTransaction(instructionsOrTransaction))
+    .signature;
 }

@@ -1,50 +1,32 @@
-import { Keypair } from "@solana/web3.js";
-import type { BaseWallet } from "../types/wallet";
+import { exportWallet } from "@open-wallet-standard/core";
 import { KeypairWallet } from "./keypairWallet";
 
-/**
- * Create a KeypairWallet from an OWS (Open Wallet Standard) encrypted vault.
- *
- * The Solana signing key is decrypted from the OWS vault only during
- * construction, then the Keypair is held in memory. The raw key material
- * in the vault is encrypted with AES-256-GCM + scrypt KDF.
- *
- * @param walletNameOrId - OWS wallet name or UUID
- * @param rpcUrl - Solana RPC endpoint
- * @returns A KeypairWallet backed by the OWS vault key
- *
- * @example
- * ```ts
- * import { owsWallet } from "solana-agent-kit";
- *
- * const wallet = owsWallet("my-agent-wallet", rpcUrl);
- * const agent = new SolanaAgentKit(wallet, rpcUrl, config);
- * ```
- */
-export function owsWallet(walletNameOrId: string, rpcUrl: string): BaseWallet {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { exportWallet } = require("@open-wallet-standard/core") as {
-    exportWallet: (nameOrId: string) => string;
-  };
-
-  const exported = exportWallet(walletNameOrId);
-
-  let secretKey: Uint8Array;
+/** Load an imported OWS private-key wallet. Key import is asynchronous. */
+export async function owsWallet(
+  walletNameOrId: string,
+  rpcUrl: string,
+): Promise<KeypairWallet> {
+  const secret = exportWallet(walletNameOrId);
+  let exported: unknown;
   try {
-    const keys = JSON.parse(exported);
-    const hex = keys.ed25519 ?? "";
-    secretKey = Uint8Array.from(
-      (hex.startsWith("0x") ? hex.slice(2) : hex)
-        .match(/.{2}/g)!
-        .map((b: string) => parseInt(b, 16)),
-    );
+    exported = JSON.parse(secret);
   } catch {
-    throw new Error(
-      "OWS mnemonic wallets require exportWallet to return key material. " +
-        "Use an imported private key wallet instead.",
-    );
+    throw new Error("OWS wallet must export a 64-byte ed25519 private key");
   }
-
-  const keypair = Keypair.fromSecretKey(secretKey);
-  return new KeypairWallet(keypair, rpcUrl);
+  if (
+    !exported ||
+    typeof exported !== "object" ||
+    !("ed25519" in exported) ||
+    typeof exported.ed25519 !== "string"
+  ) {
+    throw new Error("OWS wallet must export a 64-byte ed25519 private key");
+  }
+  const hex = exported.ed25519.replace(/^0x/, "");
+  if (!/^(?:[0-9a-fA-F]{2}){64}$/.test(hex)) {
+    throw new Error("OWS wallet must export a 64-byte ed25519 private key");
+  }
+  return KeypairWallet.fromBytes(
+    Uint8Array.from(hex.match(/../g)!, (byte) => parseInt(byte, 16)),
+    rpcUrl,
+  );
 }

@@ -1,12 +1,12 @@
-import { PublicKey } from "@solana/web3.js";
+import { address } from "@solana/kit";
 
 /**
  * Common token addresses used across the toolkit
  */
 export const TOKENS = {
-  SEND: new PublicKey("SENDdRQtYMWaQrBroBrJ2Q53fgVuq95CV9UPGEvpCxa"),
-  USDC: new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
-  SOL: new PublicKey("So11111111111111111111111111111111111111112"),
+  SEND: address("SENDdRQtYMWaQrBroBrJ2Q53fgVuq95CV9UPGEvpCxa"),
+  USDC: address("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
+  SOL: address("So11111111111111111111111111111111111111112"),
 } as const;
 
 /**

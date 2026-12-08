@@ -4,6 +4,7 @@ import { Tool as OpenAITool, tool } from "@openai/agents";
 import { executeAction } from "../utils/actionExecutor";
 import { zodToOpenAITool } from "./utils";
 
+/** Convert actions to OpenAI Agents tools. */
 export function createOpenAITools(
   solanaAgentKit: SolanaAgentKit,
   actions: Action[],

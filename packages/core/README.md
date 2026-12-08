@@ -129,38 +129,23 @@ npm install @solana-agent-kit/plugin-token @solana-agent-kit/plugin-nft @solana-
 
 ## Quick Start
 
-Initializing the wallet interface and agent with plugins:
+Initialize a wallet and agent. Existing plugins have not yet been ported to this
+version of core; use plugins written for the kit wallet interface.
 
 ```typescript
-import { SolanaAgentKit, createVercelAITools, KeypairWallet } from "solana-agent-kit"; // or import createLangchainTools if using langchain or createOpenAITools if using OpenAI agents
-import TokenPlugin from "@solana-agent-kit/plugin-token";
-import NFTPlugin from "@solana-agent-kit/plugin-nft";
-import DefiPlugin from "@solana-agent-kit/plugin-defi";
-import MiscPlugin from "@solana-agent-kit/plugin-misc";
-import BlinksPlugin from "@solana-agent-kit/plugin-blinks";
+import { SolanaAgentKit, createVercelAITools, KeypairWallet } from "solana-agent-kit";
 
-const keyPair = Keypair.fromSecretKey(bs58.decode("YOUR_SECRET_KEY"))
-const wallet = new KeypairWallet(keyPair)
-
-// Initialize with private key and optional RPC URL
-const agent = new SolanaAgentKit(
-  wallet,
-  "YOUR_RPC_URL",
-  {
-    OPENAI_API_KEY: "YOUR_OPENAI_API_KEY",
-  }
-) // Add the plugins you would like to use
-  .use(TokenPlugin)
-  .use(NFTPlugin)
-  .use(DefiPlugin)
-  .use(MiscPlugin)
-  .use(BlinksPlugin);
+const rpcUrl = "YOUR_RPC_URL";
+const wallet = await KeypairWallet.fromBase58("YOUR_SECRET_KEY", rpcUrl);
+const agent = new SolanaAgentKit(wallet, rpcUrl, {
+  OPENAI_API_KEY: "YOUR_OPENAI_API_KEY",
+});
 
 // Create LangChain tools
 const tools = createVercelAITools(agent, agent.actions);
 ```
 
-You can also make use of the wallet interface provided by the Solana wallet adapter for embedded wallets.
+The wallet exposes its Solana address as `wallet.address`; RPC calls are available through `agent.rpc`.
 
 ## Usage Examples Using Tools From The Token, Defi, and Other Plugins
 
@@ -276,13 +261,13 @@ const collection = await agent.methods.deployCollection(agent, {
 ### Swap Tokens
 
 ```typescript
-import { PublicKey } from "@solana/web3.js";
+import { address } from "@solana/kit";
 
 const signature = await agent.methods.trade(
   agent,
-  new PublicKey("target-token-mint"),
+  address("target-token-mint"),
   100, // amount
-  new PublicKey("source-token-mint"),
+  address("source-token-mint"),
   300 // 3% slippage
 );
 ```
@@ -290,8 +275,6 @@ const signature = await agent.methods.trade(
 ### Lend Tokens
 
 ```typescript
-import { PublicKey } from "@solana/web3.js";
-
 const signature = await agent.methods.lendAssets(
   agent,
   100 // amount of USDC to lend
@@ -320,7 +303,7 @@ const signature = await agent.methods.stakeWithSolayer(
 ### Send an SPL Token Airdrop via ZK Compression
 
 ```typescript
-import { PublicKey } from "@solana/web3.js";
+import { address } from "@solana/kit";
 
 (async () => {
   console.log(
@@ -333,11 +316,11 @@ import { PublicKey } from "@solana/web3.js";
 
   const signature = await agent.methods.sendCompressedAirdrop(
     agent,
-    new PublicKey("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"), // mint
+    address("JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN"), // mint
     42, // amount per recipient
     9,
     [
-      new PublicKey("1nc1nerator11111111111111111111111111111111"),
+      address("1nc1nerator11111111111111111111111111111111"),
       // ... add more recipients
     ],
     30_000 // priority fee in lamports
@@ -359,15 +342,15 @@ console.log("Price of SOL/USD:", price);
 ### Open PERP Trade
 
 ```typescript
-import { PublicKey } from "@solana/web3.js";
+import { address } from "@solana/kit";
 
 const signature = await agent.methods.openPerpTradeLong({
   agent: agent,
   price: 300, // $300 SOL Max price
   collateralAmount: 10, // 10 jitoSOL in
-  collateralMint: new PublicKey("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
+  collateralMint: address("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
   leverage: 50000, // x5
-  tradeMint: new PublicKey("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
+  tradeMint: address("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
   slippage: 0.3, // 0.3%
 });
 ```
@@ -375,12 +358,12 @@ const signature = await agent.methods.openPerpTradeLong({
 ### Close PERP Trade
 
 ```typescript
-import { PublicKey } from "@solana/web3.js";
+import { address } from "@solana/kit";
 
 const signature = await agent.methods.closePerpTradeLong({
   agent: agent,
   price: 200, // $200 SOL price
-  tradeMint: new PublicKey("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
+  tradeMint: address("J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn"), // jitoSOL
 });
 ```
 
@@ -862,10 +845,12 @@ Check out the [LangGraph example](/examples/misc/agent-kit-langgraph) for a comp
 
 ## Dependencies
 
-The toolkit relies on several key Solana and Metaplex libraries:
+Core uses:
 
-- @solana/web3.js
-- @solana/spl-token
+- @solana/kit
+- @solana-program/compute-budget
+
+The plugin examples below refer to separate packages with their own dependencies:
 - @metaplex-foundation/digital-asset-standard-api
 - @metaplex-foundation/mpl-token-metadata
 - @metaplex-foundation/mpl-core

@@ -1,13 +1,14 @@
-import { type CoreTool, tool } from "ai";
+import { type Tool, tool } from "ai";
 import type { SolanaAgentKit } from "../agent";
 import type { Action } from "../types/action";
 import { executeAction } from "../utils/actionExecutor";
 
+/** Convert actions into AI SDK tools keyed by their action names. */
 export function createSolanaTools(
   solanaAgentKit: SolanaAgentKit,
   actions: Action[],
-): Record<string, CoreTool> {
-  const tools: Record<string, CoreTool> = {};
+): Record<string, Tool<any, any>> {
+  const tools: Record<string, Tool<any, any>> = {};
 
   if (actions.length > 128) {
     console.warn(
@@ -15,9 +16,8 @@ export function createSolanaTools(
     );
   }
 
-  for (const [index, action] of actions.slice(0, 127).entries()) {
-    tools[index.toString()] = tool({
-      id: action.name as `${string}.${string}`,
+  for (const action of actions.slice(0, 127)) {
+    tools[action.name] = tool({
       description: `
       ${action.description}
 
@@ -35,7 +35,7 @@ export function createSolanaTools(
       `,
       )}
       `.slice(0, 1023),
-      parameters: action.schema,
+      inputSchema: action.schema,
       execute: async (params: Record<string, unknown>) =>
         await executeAction(action, solanaAgentKit, params),
     });
